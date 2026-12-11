@@ -1,0 +1,11 @@
+.env
+*.log
+backend/target/
+worker/**/__pycache__/
+worker/*.egg-info/
+worker/build/
+frontend/node_modules/
+frontend/dist/
+.idea/
+.vscode/
+.DS_Store
