@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://medsecure.example/contracts/jobs/NOOP/1/result.schema.json",
+  "title": "NOOP result document (contract version 1)",
+  "description": "The resultDocument submitted to /internal/v1/jobs/{id}/result. Every job type's result schema has the same top-level shape.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["result", "recordErrors", "warnings"],
+  "properties": {
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["observedSha256", "sizeBytes"],
+      "properties": {
+        "observedSha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "sizeBytes": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "recordErrors": {
+      "type": "array",
+      "maxItems": 10000,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["recordRef", "code", "message"],
+        "properties": {
+          "recordRef": { "type": "string", "maxLength": 500 },
+          "code": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{1,63}$" },
+          "message": { "type": "string", "maxLength": 2000 }
+        }
+      }
+    },
+    "warnings": {
+      "type": "array",
+      "maxItems": 1000,
+      "items": { "type": "string", "maxLength": 2000 }
+    }
+  }
+}

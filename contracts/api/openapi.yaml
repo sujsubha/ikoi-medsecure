@@ -1,0 +1,242 @@
+openapi: 3.1.0
+info:
+  title: MedSecure API
+  version: 0.1.0-m0
+  description: >
+    M0 surface (identity, audit, artifacts, jobs). Source of truth for the API (API_SPEC.md).
+    Browser endpoints use a session cookie and CSRF (cookie XSRF-TOKEN echoed as header X-XSRF-TOKEN).
+    Errors are RFC 9457 problem details with a stable `code` and a `correlationId`.
+servers:
+  - url: /
+security:
+  - session: []
+paths:
+  /api/v1/auth/csrf:
+    get:
+      summary: Issue the XSRF-TOKEN cookie
+      security: []
+      responses:
+        "200": { description: CSRF header name, content: { application/json: { schema: { type: object, properties: { headerName: { type: string } } } } } }
+  /api/v1/auth/login:
+    post:
+      summary: Start a session
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LoginRequest" }
+      responses:
+        "200": { description: Signed in, content: { application/json: { schema: { $ref: "#/components/schemas/Me" } } } }
+        "401": { $ref: "#/components/responses/Problem" }
+  /api/v1/auth/logout:
+    post:
+      summary: End the session
+      responses:
+        "204": { description: Signed out }
+  /api/v1/me:
+    get:
+      summary: Current user
+      responses:
+        "200": { description: Current user, content: { application/json: { schema: { $ref: "#/components/schemas/Me" } } } }
+        "401": { $ref: "#/components/responses/Problem" }
+  /api/v1/audit-events:
+    get:
+      summary: Query audit events (ADMIN)
+      parameters:
+        - { name: entityType, in: query, schema: { type: string } }
+        - { name: entityId, in: query, schema: { type: string, format: uuid } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 100 } }
+      responses:
+        "200":
+          description: Events, newest first
+          content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/AuditEvent" } } } }
+        "403": { $ref: "#/components/responses/Problem" }
+  /api/v1/artifacts:
+    post:
+      summary: Upload an artifact
+      description: >
+        Returns 202 for a new upload (a NOOP verification job is enqueued) and 200 when the
+        Idempotency-Key was already used. M0 accepts artifactType ATTACHMENT only.
+      parameters:
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, minLength: 8, maxLength: 200 } }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, artifactType, classification]
+              properties:
+                file: { type: string, format: binary }
+                artifactType: { type: string, enum: [ATTACHMENT] }
+                classification: { $ref: "#/components/schemas/Classification" }
+      responses:
+        "202": { description: Accepted, content: { application/json: { schema: { $ref: "#/components/schemas/UploadResult" } } } }
+        "200": { description: Existing upload for this key, content: { application/json: { schema: { $ref: "#/components/schemas/UploadResult" } } } }
+        "403": { $ref: "#/components/responses/Problem" }
+        "413": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+  /api/v1/artifacts/{artifactId}:
+    get:
+      summary: Artifact metadata (RESTRICTED reads are audited)
+      parameters: [ { $ref: "#/components/parameters/ArtifactId" } ]
+      responses:
+        "200": { description: Artifact, content: { application/json: { schema: { $ref: "#/components/schemas/Artifact" } } } }
+        "404": { $ref: "#/components/responses/Problem" }
+  /api/v1/artifacts/{artifactId}/content:
+    get:
+      summary: Original bytes as an attachment
+      parameters: [ { $ref: "#/components/parameters/ArtifactId" } ]
+      responses:
+        "200": { description: Bytes, content: { application/octet-stream: { schema: { type: string, format: binary } } } }
+        "404": { $ref: "#/components/responses/Problem" }
+  /api/v1/jobs/{jobId}:
+    get:
+      summary: Job status
+      parameters: [ { $ref: "#/components/parameters/JobId" } ]
+      responses:
+        "200":
+          description: Job (ETag header for commands)
+          headers: { ETag: { schema: { type: string } } }
+          content: { application/json: { schema: { $ref: "#/components/schemas/Job" } } }
+        "404": { $ref: "#/components/responses/Problem" }
+  /api/v1/jobs/{jobId}/cancel:
+    post:
+      summary: Cancel a queued or running job
+      parameters: [ { $ref: "#/components/parameters/JobId" }, { $ref: "#/components/parameters/IfMatch" } ]
+      responses:
+        "200": { description: Cancelled, content: { application/json: { schema: { $ref: "#/components/schemas/Job" } } } }
+        "409": { $ref: "#/components/responses/Problem" }
+        "412": { $ref: "#/components/responses/Problem" }
+        "428": { $ref: "#/components/responses/Problem" }
+  /api/v1/jobs/{jobId}/rerun:
+    post:
+      summary: Re-run a partial, failed or cancelled job as a new superseding job
+      parameters: [ { $ref: "#/components/parameters/JobId" }, { $ref: "#/components/parameters/IfMatch" } ]
+      responses:
+        "202": { description: New job, content: { application/json: { schema: { $ref: "#/components/schemas/Job" } } } }
+        "409": { $ref: "#/components/responses/Problem" }
+        "412": { $ref: "#/components/responses/Problem" }
+  /internal/v1/jobs/{jobId}/result:
+    post:
+      summary: Submit a job result (worker only, LLD 3.3)
+      security: [ { serviceToken: [] } ]
+      parameters: [ { $ref: "#/components/parameters/JobId" } ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/JobSubmission" } } }
+      responses:
+        "200": { description: Accepted or replayed, content: { application/json: { schema: { $ref: "#/components/schemas/JobAccepted" } } } }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { description: Missing or wrong service token }
+        "409": { $ref: "#/components/responses/Problem" }
+components:
+  securitySchemes:
+    session: { type: apiKey, in: cookie, name: JSESSIONID }
+    serviceToken: { type: http, scheme: bearer }
+  parameters:
+    ArtifactId: { name: artifactId, in: path, required: true, schema: { type: string, format: uuid } }
+    JobId: { name: jobId, in: path, required: true, schema: { type: string, format: uuid } }
+    IfMatch: { name: If-Match, in: header, required: true, schema: { type: string } }
+  responses:
+    Problem:
+      description: Problem details
+      content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
+  schemas:
+    Classification: { type: string, enum: [PUBLIC, INTERNAL, RESTRICTED] }
+    Problem:
+      type: object
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        code: { type: string }
+        correlationId: { type: string }
+    LoginRequest:
+      type: object
+      required: [username, password]
+      properties: { username: { type: string, maxLength: 64 }, password: { type: string, maxLength: 256 } }
+    Me:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        organizationId: { type: string, format: uuid }
+        username: { type: string }
+        clearance: { $ref: "#/components/schemas/Classification" }
+        roles: { type: array, items: { type: string, enum: [ANALYST, REVIEWER, ADMIN] } }
+        separationOfDuties: { type: boolean }
+    AuditEvent:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        actorType: { type: string, enum: [USER, SYSTEM, AI] }
+        actorUserId: { type: [string, "null"], format: uuid }
+        action: { type: string }
+        entityType: { type: [string, "null"] }
+        entityId: { type: [string, "null"], format: uuid }
+        changedFields: { type: object }
+        reason: { type: [string, "null"] }
+        correlationId: { type: [string, "null"] }
+        occurredAt: { type: string, format: date-time }
+    Artifact:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        artifactType: { type: string }
+        sha256: { type: string, pattern: "^[0-9a-f]{64}$" }
+        originalFileName: { type: string }
+        mediaType: { type: string }
+        sizeBytes: { type: integer }
+        classification: { $ref: "#/components/schemas/Classification" }
+        lineageStatus: { type: string, enum: [ORIGINAL, DERIVED, UNKNOWN] }
+        collectedAt: { type: string, format: date-time }
+        ingestedAt: { type: string, format: date-time }
+        jobIds: { type: array, items: { type: string, format: uuid } }
+    UploadResult:
+      type: object
+      properties:
+        artifact: { $ref: "#/components/schemas/Artifact" }
+        jobId: { type: [string, "null"], format: uuid }
+        created: { type: boolean }
+    Job:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        jobType: { type: string }
+        contractVersion: { type: integer }
+        state: { type: string, enum: [QUEUED, RUNNING, SUCCEEDED, PARTIAL, FAILED, CANCELLED] }
+        attempts: { type: integer }
+        maxAttempts: { type: integer }
+        artifactId: { type: [string, "null"], format: uuid }
+        lastErrorCode: { type: [string, "null"] }
+        lastError: { type: [string, "null"] }
+        resultSummary: {}
+        warnings: { type: array, items: { type: string } }
+        recordErrors:
+          type: array
+          items: { type: object, properties: { recordRef: { type: string }, code: { type: string }, message: { type: string } } }
+        supersedesJobId: { type: [string, "null"], format: uuid }
+        createdAt: { type: string, format: date-time }
+        startedAt: { type: [string, "null"], format: date-time }
+        finishedAt: { type: [string, "null"], format: date-time }
+    JobSubmission:
+      type: object
+      required: [jobId, attempt, leaseToken, contractVersion, outcome, processor, resultDocument, resultDigest]
+      properties:
+        jobId: { type: string, format: uuid }
+        attempt: { type: integer, minimum: 1 }
+        leaseToken: { type: string, format: uuid }
+        contractVersion: { type: integer, minimum: 1 }
+        outcome: { type: string, enum: [SUCCEEDED, PARTIAL, FAILED] }
+        processor: { type: object, required: [name, version], properties: { name: { type: string }, version: { type: string } } }
+        resultDocument: { type: string, description: "Exact JSON text {result, recordErrors, warnings}; validated against contracts/jobs/<type>/<version>/result.schema.json" }
+        resultDigest: { type: string, pattern: "^[0-9a-f]{64}$", description: SHA-256 of the UTF-8 bytes of resultDocument }
+        error: { type: object, required: [code, retryable], properties: { code: { type: string }, message: { type: string }, retryable: { type: boolean } } }
+    JobAccepted:
+      type: object
+      properties:
+        jobId: { type: string, format: uuid }
+        state: { type: string }
+        replay: { type: boolean }

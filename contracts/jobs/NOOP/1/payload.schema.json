@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://medsecure.example/contracts/jobs/NOOP/1/payload.schema.json",
+  "title": "NOOP job payload (contract version 1)",
+  "description": "M0 pipeline check: re-read an uploaded artifact from read-only storage and confirm its SHA-256.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["artifactId", "storageKey", "sha256"],
+  "properties": {
+    "artifactId": { "type": "string", "format": "uuid" },
+    "storageKey": { "type": "string", "pattern": "^sha256/[0-9a-f]{2}/[0-9a-f]{2}/[0-9a-f]{64}$" },
+    "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+  }
+}
