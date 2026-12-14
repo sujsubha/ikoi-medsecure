@@ -23,8 +23,6 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -33,18 +31,24 @@ import tools.jackson.databind.ObjectMapper;
  * Integration tests run against PostgreSQL 18 (the M0 compatibility check) with the real roles:
  * the application connects as medsecure_app, the worker side as medsecure_worker.
  * Every test creates its own organizations, so two-organization isolation is always exercised.
+ *
+ * One container is shared by every test class (singleton pattern). Spring caches the application
+ * context across classes, so a container per class would leave later classes pointing at a fresh,
+ * unmigrated database. Testcontainers' Ryuk sidecar removes the container when the JVM exits.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
-@Testcontainers
 public abstract class AbstractIntegrationTest {
 
     protected static final String SERVICE_TOKEN = "test-service-token-0123456789abcdef0123";
     protected static final String PASSWORD = "correct horse battery staple";
 
-    @Container
     static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:18")
         .withInitScript("db/test-init.sql");
+
+    static {
+        POSTGRES.start();
+    }
 
     static Path artifactRoot;
 
