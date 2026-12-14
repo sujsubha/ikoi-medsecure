@@ -1,0 +1,77 @@
+# MedSecure local environment: four services (ROADMAP M0). Copy .env.example to .env first.
+name: medsecure
+
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: medsecure
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in .env}
+      MEDSECURE_DB_OWNER_PASSWORD: ${MEDSECURE_DB_OWNER_PASSWORD:?set in .env}
+      MEDSECURE_DB_APP_PASSWORD: ${MEDSECURE_DB_APP_PASSWORD:?set in .env}
+      MEDSECURE_DB_WORKER_PASSWORD: ${MEDSECURE_DB_WORKER_PASSWORD:?set in .env}
+    volumes:
+      # The postgres:18 image keeps its data under /var/lib/postgresql/18/... and expects this mount point.
+      - pgdata:/var/lib/postgresql
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d medsecure"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: dev
+      MEDSECURE_DB_URL: jdbc:postgresql://postgres:5432/medsecure
+      MEDSECURE_DB_APP_USER: medsecure_app
+      MEDSECURE_DB_APP_PASSWORD: ${MEDSECURE_DB_APP_PASSWORD}
+      MEDSECURE_DB_OWNER_USER: medsecure_owner
+      MEDSECURE_DB_OWNER_PASSWORD: ${MEDSECURE_DB_OWNER_PASSWORD}
+      MEDSECURE_SERVICE_TOKEN: ${MEDSECURE_SERVICE_TOKEN:?set in .env}
+      MEDSECURE_SEED_PASSWORD: ${MEDSECURE_SEED_PASSWORD:?set in .env}
+      MEDSECURE_ARTIFACT_ROOT: /data/artifacts
+      MEDSECURE_CONTRACTS_DIR: /app/contracts
+    volumes:
+      - artifacts:/data/artifacts
+    # Not published to the host: the browser reaches /api through the frontend, and /internal is never proxied.
+    expose:
+      - "8080"
+
+  processing-worker:
+    build:
+      context: .
+      dockerfile: worker/Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+      backend:
+        condition: service_started
+    environment:
+      MEDSECURE_WORKER_DB_URL: postgresql://medsecure_worker:${MEDSECURE_DB_WORKER_PASSWORD}@postgres:5432/medsecure
+      MEDSECURE_BACKEND_URL: http://backend:8080
+      MEDSECURE_SERVICE_TOKEN: ${MEDSECURE_SERVICE_TOKEN}
+      MEDSECURE_ARTIFACT_ROOT: /data/artifacts
+      MEDSECURE_CONTRACTS_DIR: /app/contracts
+      MEDSECURE_JOB_TYPES: NOOP
+    volumes:
+      - artifacts:/data/artifacts:ro
+
+  frontend:
+    build:
+      context: frontend
+    depends_on:
+      - backend
+    ports:
+      - "127.0.0.1:8080:80"
+
+volumes:
+  pgdata:
+  artifacts:

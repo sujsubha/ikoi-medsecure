@@ -315,20 +315,25 @@ cascades.
 | 1 | Authentication | Local accounts, Spring Security sessions, no Keycloak | ADR-011 |
 | 2 | Tenant scope | Organization only | ADR-012 |
 | 3 | Primary keys | UUIDv7 | ADR-012 |
-| 4 | Database | PostgreSQL 18, subject to the compatibility check below | — |
+| 4 | Database | PostgreSQL 18 (compatibility check passed 2026-12-14) | — |
 | 5 | Classification | PUBLIC, INTERNAL, RESTRICTED; TLP 2.0 separate | ADR-020 |
 | 6 | Audit | Actor, action, entity, changed fields, reason, correlation ID, timestamp; RESTRICTED reads audited | ADR-012 |
 | 7 | Deletion | No ordinary hard deletes; future privileged purge | ADR-022 |
 | 8 | Separation of duties | On by default; seeded analyst and reviewer | ADR-011 |
 
-**PostgreSQL 18 compatibility check (M0 task).** Published sources
-indicate support: Redgate's Flyway documentation lists PostgreSQL 18 as
-a verified version, pgJDBC is regression-tested against every
-PostgreSQL release since 9.1, and PostgreSQL 18 provides `uuidv7()`
-natively. M0 CI must run all Flyway migrations and repository tests
-against the `postgres:18` image using the Flyway and driver versions
-managed by the chosen Spring Boot release, and record those versions
-here. If the check fails, pin PostgreSQL 17 and generate UUIDv7 in Java.
+**PostgreSQL 18 compatibility check: passed (2026-12-14).** CI ran all
+Flyway migrations, the SQL rule suite and the backend integration tests
+against the `postgres:18` image (pull request #1). PostgreSQL 18 is
+confirmed; the PostgreSQL 17 fallback is not needed. `uuidv7()` is
+generated natively by the database.
+
+| Component | Version (managed by Spring Boot 4.1.0) |
+| --- | --- |
+| Flyway (`flyway-core`, `flyway-database-postgresql`) | 12.4.0 |
+| PostgreSQL JDBC driver (`org.postgresql:postgresql`) | 42.7.11 |
+
+Re-run the check when upgrading Spring Boot or PostgreSQL, and update
+this table.
 
 ## Resolved v0.1 open questions
 

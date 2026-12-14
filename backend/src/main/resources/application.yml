@@ -1,0 +1,49 @@
+spring:
+  application:
+    name: medsecure
+  datasource:
+    # The application connects as a member of medsecure_app_role (no DELETE, no UPDATE on insert-only tables).
+    url: ${MEDSECURE_DB_URL:jdbc:postgresql://localhost:5432/medsecure}
+    username: ${MEDSECURE_DB_APP_USER:medsecure_app}
+    password: ${MEDSECURE_DB_APP_PASSWORD}
+  flyway:
+    # Migrations run as the schema owner, which grants privileges to the runtime roles.
+    user: ${MEDSECURE_DB_OWNER_USER:medsecure_owner}
+    password: ${MEDSECURE_DB_OWNER_PASSWORD}
+    locations: classpath:db/migration
+  servlet:
+    multipart:
+      max-file-size: 50MB
+      max-request-size: 51MB
+  threads:
+    virtual:
+      enabled: true
+
+server:
+  servlet:
+    session:
+      timeout: 8h
+      cookie:
+        http-only: true
+        same-site: lax
+        secure: ${MEDSECURE_SECURE_COOKIES:false}
+  error:
+    include-message: never
+    include-stacktrace: never
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+
+medsecure:
+  artifact-root: ${MEDSECURE_ARTIFACT_ROOT:/data/artifacts}
+  contracts-dir: ${MEDSECURE_CONTRACTS_DIR:/app/contracts}
+  service-token: ${MEDSECURE_SERVICE_TOKEN}
+  jobs:
+    sweep-interval: PT30S
+    max-result-bytes: 10485760
+  seed:
+    # Only used with the "dev" profile. Required there; no default.
+    password: ${MEDSECURE_SEED_PASSWORD:}
